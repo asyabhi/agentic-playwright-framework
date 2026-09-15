@@ -6,7 +6,8 @@ function log(level: Level, scope: string, msg: string, extra?: unknown) {
   if (order[level] < threshold) return;
   const line = `[${new Date().toISOString()}] ${level.toUpperCase().padEnd(5)} [${scope}] ${msg}`;
   const out = level === 'error' || level === 'warn' ? console.error : console.log;
-  extra === undefined ? out(line) : out(line, extra);
+  if (extra === undefined) out(line);
+  else out(line, extra);
 }
 
 export const createLogger = (scope: string) => ({

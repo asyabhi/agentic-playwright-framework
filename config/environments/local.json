@@ -1,0 +1,9 @@
+{
+  "name": "local",
+  "appUrl": "http://127.0.0.1:4800",
+  "apiUrl": "http://127.0.0.1:4800/api",
+  "dbUrl": "sqlite:demo-app/data/test.db",
+  "testHooks": true,
+  "startLocalServers": true,
+  "budgets": { "apiP95Ms": 300, "pageLoadMs": 2500 }
+}

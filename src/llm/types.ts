@@ -39,7 +39,9 @@ export interface LlmClient {
 }
 
 export const textOf = (r: CompletionResponse) =>
-  r.content.filter((b): b is TextBlock => b.type === 'text').map((b) => b.text).join('\n');
+  r.content
+    .filter((b): b is TextBlock => b.type === 'text')
+    .map((b) => b.text)
+    .join('\n');
 
-export const toolUsesOf = (r: CompletionResponse) =>
-  r.content.filter((b): b is ToolUseBlock => b.type === 'tool_use');
+export const toolUsesOf = (r: CompletionResponse) => r.content.filter((b): b is ToolUseBlock => b.type === 'tool_use');

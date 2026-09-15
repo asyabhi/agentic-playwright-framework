@@ -1,0 +1,31 @@
+name: Generate a test with AI
+
+on:
+  workflow_dispatch:
+    inputs:
+      goal:
+        description: 'The user journey to automate'
+        required: true
+      url:
+        description: 'Start URL'
+        default: 'https://www.saucedemo.com'
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Generate
+        env:
+          GOAL: ${{ github.event.inputs.goal }}
+          START_URL: ${{ github.event.inputs.url }}
+        run: npm run agent:generate -- --goal "$GOAL" --url "$START_URL"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: generated-spec, path: tests/generated/ }

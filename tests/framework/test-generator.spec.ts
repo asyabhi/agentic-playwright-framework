@@ -7,11 +7,11 @@ import { lastToolOutput, refFor } from './helpers';
 test('explores with real MCP, records code, writes and repairs a spec', async ({ baseURL }, testInfo) => {
   test.setTimeout(90_000);
   let authorTurns = 0;
+  const authorPrompts: string[] = [];
   const llm = new ScriptedLlm((req, turn) => {
     if (req.forceTool === 'write_spec') {
       authorTurns++;
-      const prompt = JSON.stringify(req.messages[0].content);
-      expect(prompt).toContain("getByRole('button', { name: 'Add Backpack' })"); // recorded by MCP
+      authorPrompts.push(JSON.stringify(req.messages[0].content));
       const body = authorTurns === 1 ? 'expect(1).toBe(2);' : 'expect(1).toBe(1);';
       return mock.tool('write_spec', { code: `import { test, expect } from '@playwright/test';\ntest('x', () => { ${body} });` });
     }
@@ -48,6 +48,8 @@ test('explores with real MCP, records code, writes and repairs a spec', async ({
   });
 
   expect(result.exploration.status).toBe('passed');
+  // The author was given the code MCP actually ran.
+  expect(authorPrompts[0]).toContain("getByRole('button', { name: 'Add Backpack' })");
   expect(result.exploration.code.length).toBeGreaterThanOrEqual(3);
   expect(result).toMatchObject({ passed: true, attempts: 2 });
   expect(runs).toHaveLength(2);

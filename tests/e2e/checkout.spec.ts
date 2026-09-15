@@ -1,5 +1,5 @@
 import { test, expect } from '../../src/fixtures';
-import { CheckoutPage, InventoryPage, LoginPage, USERS } from '../../pages';
+import { CheckoutPage, InventoryPage, LoginPage, USERS } from '../../pages/saucedemo';
 
 test.describe('Sauce Demo - purchase journey', () => {
   test.beforeEach(async ({ page, healer }) => {
@@ -17,6 +17,7 @@ test.describe('Sauce Demo - purchase journey', () => {
       await inventory.addToCart('Sauce Labs Backpack');
       await inventory.expectCartCount(1);
     });
+
     await test.step('checkout', async () => {
       await inventory.openCart();
       await expect(page.getByTestId('inventory-item-name')).toHaveText(['Sauce Labs Backpack']);

@@ -1,136 +1,163 @@
-# Agentic Playwright Framework
+# Agentic Full-Stack Test Framework
 
-A Playwright + TypeScript test framework with four AI agents built in. Claude does the reasoning, and the official **Playwright MCP** server does the browser work.
+A Playwright + TypeScript framework for testing a web app across **UI, API and database**, including non-functional checks. It has AI agents built in: Claude does the reasoning, and **Playwright MCP** drives the browser.
 
-| Agent | What it does | Where |
-| --- | --- | --- |
-| **Natural-language steps** | `await ai.step('Add the backpack to the cart')` drives the test's own tab through Playwright MCP. `ai.expect()` and `ai.query()` check and read the page. | `src/fixtures`, `src/agents/step-agent.ts` |
-| **Self-healing locators** | When a selector breaks, the agent reads the ARIA snapshot and suggests replacement locators. Each suggestion is checked for a single match, cached, and **annotated on the test** so a heal never passes silently. | `src/healing` |
-| **Failure triage** | A reporter sorts each failure into `PRODUCT_BUG`, `LOCATOR_DRIFT`, `FLAKY`, `ENVIRONMENT`, `TEST_DATA`, `TEST_BUG` or `UNKNOWN`, with a root cause and a fix. Without an API key, it falls back to rules. | `src/reporters`, `src/agents/triage-agent.ts` |
-| **Test generation** | Explores a journey with MCP and records the Playwright code MCP ran. It then writes a spec, runs it, and repairs it until it passes. | `src/agents/test-generator.ts`, `npm run agent:generate` |
+It ships with a small **demo shop** (browser UI, REST API and SQLite database) so every layer runs offline and in CI. To test your own system, point the environment profile at it.
 
-## How it fits together
+## What's covered
 
-```
- Playwright test ──page──┐
-                         ▼
-        Chromium (persistent context, --remote-debugging-port=0)
-                         ▲
-   Playwright MCP ──CDP──┘   ◄── tool calls ──  agent loop  ◄──►  Claude
-   (@playwright/mcp, stdio)                    (src/agent)       (src/llm)
-```
-
-The key design choice is that **MCP attaches to the browser the test already uses**. It connects over CDP, so AI steps and ordinary `expect(page)` assertions act on the same tab. This lets you mix them, keeping cheap, deterministic Playwright checks as guard rails around AI actions. The browser comes from the project's own Playwright install, so MCP never downloads a second browser.
-
-Safety defaults:
-
-- Agents only get an allow-list of MCP tools (`DEFAULT_ALLOWED_TOOLS`). Arbitrary code execution tools and `browser_close` are excluded.
-- `ai.expect` / `ai.query` only get observe-only tools.
-- Healed locators are data (`{strategy, role, name}`), not generated code, and are never passed to `eval`.
-- Generated specs carry an "AI-generated, review before relying on it" header.
+| Layer             | What you get                                                                                                                                                                                                                     | Where                                           |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| **UI**            | Page objects, self-healing locators, login-once session reuse, per-test signed-in users, network mocking (stub, patch, fail, HAR)                                                                                                | `pages/`, `src/fixtures/`, `src/mocks/`         |
+| **API**           | Typed client, zod contracts on every response, status checks, timing, request logs attached on failure                                                                                                                           | `src/api/`                                      |
+| **Database**      | `DbClient` for SQLite (built in) and Postgres (`npm i pg`), named queries, cleanup                                                                                                                                               | `src/db/`                                       |
+| **Test data**     | Faker factories with a replayable seed, test-owned users and products (so parallel tests can't interfere), data-driven matrices                                                                                                  | `src/data/`                                     |
+| **Accessibility** | axe-core WCAG 2.1 AA scans                                                                                                                                                                                                       | `src/checks/a11y.ts`                            |
+| **Visual**        | `toHaveScreenshot` with masking, baselines from a pinned container                                                                                                                                                               | `tests/fullstack/nonfunctional/visual.spec.ts`  |
+| **Performance**   | API p50/p95 latency, page timings and LCP, page weight, concurrency/overselling check, budgets per environment                                                                                                                   | `src/checks/performance.ts`                     |
+| **Security**      | Security headers, cookie flags, injection probes, malformed/oversized bodies, forged/expired tokens, no leaked internals, XSS rendering                                                                                          | `src/checks/security.ts`                        |
+| **Environments**  | `TEST_ENV=local\|qa\|uat` profiles, with `APP_URL`/`API_URL`/`DB_URL` overrides                                                                                                                                                  | `config/environments/`                          |
+| **Coverage**      | Tags (`@smoke @api @ui @a11y @perf @security @visual @critical`); Chromium by default, plus Firefox, WebKit and mobile with `CROSS_BROWSER=1`                                                                                    | `playwright.config.ts`                          |
+| **AI agents**     | Plain-English steps, self-healing, failure triage, test generation, token/cost tracking                                                                                                                                          | `src/agents/`, `src/healing/`, `src/reporters/` |
+| **Quality**       | Strict TypeScript, ESLint (typescript-eslint and eslint-plugin-playwright), Prettier, husky with lint-staged                                                                                                                     | `eslint.config.mjs`                             |
+| **CI**            | Quality gate, 2 sharded full-stack jobs merged into one report, JUnit, AI triage in the job summary, nightly cross-browser and visual run in a pinned container, Slack alert on failure, AI test-generation workflow, Dockerfile | `.github/workflows/`, `Dockerfile`              |
 
 ## Quick start
 
 ```bash
 npm ci
 npx playwright install --with-deps chromium
-cp .env.example .env        # add ANTHROPIC_API_KEY
+cp .env.example .env            # ANTHROPIC_API_KEY is only needed for the AI features
 
-npm run test:framework      # offline self-tests: scripted LLM, real MCP + browser
-npm run test:e2e            # Sauce Demo page-object suite with self-healing
-npm run test:agentic        # plain-English tests (needs the API key)
+npm test                        # full stack + framework self-tests (starts the demo shop)
+npm run verify                  # typecheck + lint + tests
 ```
 
-Generate a test:
+Useful commands:
 
-```bash
-npm run agent:generate -- --goal "log in as standard_user, sort by price high to low, add the most expensive item to the cart and check out"
-npm run test:generated
-```
+| Command                                  | Runs                                                                         |
+| ---------------------------------------- | ---------------------------------------------------------------------------- |
+| `npm run test:api` / `test:ui`           | one layer                                                                    |
+| `npm run test:smoke`                     | everything tagged `@smoke`                                                   |
+| `npm run test:nonfunctional`             | a11y, security and performance                                               |
+| `npm run test:cross-browser`             | UI on Chromium, Firefox, WebKit and Pixel 7 (install those browsers first)   |
+| `npm run test:visual`                    | visual regression (see "Visual baselines" below)                             |
+| `npm run test:agentic`                   | AI tests (needs the API key)                                                 |
+| `npm run demo:start`                     | the demo shop on http://127.0.0.1:4800 (user `standard_user` / `Secret123!`) |
+| `npm run agent:generate -- --goal "..."` | generate a spec with AI                                                      |
+| `TEST_ENV=qa npm test`                   | run against another environment                                              |
 
-Re-run triage on the last run's failures (for example, after adding a key):
-
-```bash
-npm run agent:triage
-```
-
-## Writing tests
-
-**Classic, with healing.** Page objects resolve elements through `this.el({...})`:
+## Writing a full-stack test
 
 ```ts
-await (await this.el({
-  key: 'Login.submit',                       // cache key
-  description: 'Login submit button',        // what the healer looks for
-  selector: '[data-test="login-button"]',    // primary selector
-})).click();
-```
+import { test, expect } from '../../../src/fixtures/fullstack';
 
-**Agentic.** Use `agenticTest` (Chromium only):
+test('a new customer buys a product', { tag: '@smoke' }, async ({ userPage, shop, userApi, db, makeProduct }) => {
+  const item = await makeProduct({ stock: 5 }); // test-owned data: no clashes with parallel tests
 
-```ts
-import { agenticTest as test, expect } from '../../src/fixtures';
+  await shop.catalog.open(); // UI (already signed in via API)
+  await shop.catalog.add(item.sku);
+  await shop.header.openCart();
+  await shop.cart.checkout();
+  await shop.checkout.fill({ firstName: 'Thandi', lastName: 'Nkosi', postalCode: '2196' });
+  const orderId = await shop.checkout.placeOrder();
 
-test('checkout', async ({ page, ai }) => {
-  ai.setContext('Credentials: standard_user / secret_sauce');
-  await page.goto('/');
-  await ai.step('Log in and add the cheapest product to the cart');
-  await expect(page.getByTestId('shopping-cart-badge')).toHaveText('1'); // guard rail
-  const total = await ai.query('What is the order total?');
-  await ai.expect('A tax line is shown');
+  expect((await userApi.order(orderId!)).status).toBe('PLACED'); // API
+  expect(await db.stockOf(item.sku)).toBe(4); // DB
 });
 ```
 
-Each AI call is a boxed `test.step`, and its full trace (thoughts, tool calls, Playwright code) is attached to the HTML report.
+Fixtures (`src/fixtures/fullstack.ts`):
 
-## Outputs
+| Fixture       | What it is                                                                           |
+| ------------- | ------------------------------------------------------------------------------------ |
+| `api`         | anonymous `ShopApi`                                                                  |
+| `user`        | fresh user for this test, deleted afterwards                                         |
+| `userApi`     | `ShopApi` logged in as `user`                                                        |
+| `userPage`    | browser page signed in as `user` (login done via API)                                |
+| `page`        | signed in as the shared read-only `standard_user` (from `tests/setup/auth.setup.ts`) |
+| `makeProduct` | creates products owned by this test                                                  |
+| `db`          | `ShopDb` named queries; the test is skipped when the environment has no DB access    |
+| `shop`        | page objects                                                                         |
+| `a11y`        | `a11y(page)` runs an axe scan                                                        |
+| `healer`      | self-healing locator resolution                                                      |
+| `ai`          | from `agenticTest`: `ai.step / ai.expect / ai.query`                                 |
 
-| Path | Contents |
-| --- | --- |
-| `playwright-report/` | HTML report with agent traces attached |
-| `agent-artifacts/triage/triage-report.md` | Triage table (also written to the GitHub job summary) |
-| `agent-artifacts/healing/healed-locators.json` | Every heal: original selector, replacement, reason, hits |
-| `tests/generated/` | Generated specs |
+Rules the suite follows:
 
-## Configuration
+- **Set up through the API, assert through every layer.** Use the UI only for the behaviour under test.
+- **Never share mutable data.** Use `user` and `makeProduct`; the shared `standard_user` is read-only.
+- **Validate every API response against a contract** (`schema:`), not just its status.
+- **Poll, don't sleep.** Use web-first assertions or `expect.poll`; lint forbids `waitForTimeout`.
 
-See [`.env.example`](.env.example). The most useful settings:
+## AI agents
 
-- `HEALING_MODE`: `heal` (default), `report` (flag the broken selector but let the test fail) or `off`. `report` is a good fit for main-branch CI.
-- `AGENT_MODEL`, `AGENT_MAX_STEPS`: model and step budget per AI call.
-- `LLM_PROVIDER=mock`: no network. The framework tests inject scripted models via fixtures.
+| Agent                 | Use                                                                                                                                                                                                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plain-English steps   | `await ai.step('Add the two cheapest products to the cart')`. MCP attaches over CDP to the test's own browser, so AI steps and normal assertions share one tab (see `tests/agentic/demo-shop.spec.ts`).                                                         |
+| Self-healing locators | Page objects resolve elements through `this.el({ key, description, selector })`. Fixes are checked for a single match, cached, annotated on the test, and logged to `agent-artifacts/healing/healed-locators.json`. `HEALING_MODE=report` flags without fixing. |
+| Failure triage        | Runs after every run, including merged CI shards. Output goes to `agent-artifacts/triage/triage-report.md` and the job summary. Falls back to rules when no key is set.                                                                                         |
+| Test generation       | `npm run agent:generate -- --goal "..." --url ...`. It explores the journey, records the code MCP ran, writes a spec, then runs and repairs it.                                                                                                                 |
+| Cost tracking         | Token usage per test is annotated on the test; the run total goes to `agent-artifacts/usage/summary.json`.                                                                                                                                                      |
 
-To use another LLM, implement `LlmClient` (`src/llm/types.ts`, one `complete()` method) and return it from `createLlm()`.
+Safety defaults: agents get an allow-list of MCP tools (no code execution, no `browser_close`). `ai.expect` and `ai.query` get observe-only tools. Healed locators are stored as data, never evaluated as code. Generated specs are marked for review.
 
-## Projects
+## Environments
 
-| Project | Target | Needs a key |
-| --- | --- | --- |
-| `framework` | local `test-app/` (started automatically) | no |
-| `e2e` | saucedemo.com | only for the live healing demo |
-| `agentic` | saucedemo.com | yes (skipped without one) |
-| `generated` | whatever you generated | no |
+`config/environments/<name>.json`:
 
-## Layout
+```json
+{
+  "appUrl": "...",
+  "apiUrl": "...",
+  "dbUrl": "sqlite:... | postgres://... | \"\"",
+  "testHooks": true,
+  "startLocalServers": false,
+  "budgets": { "apiP95Ms": 800, "pageLoadMs": 4000 }
+}
+```
+
+- `testHooks: false` (e.g. UAT) automatically skips tests that need to create users or products.
+- An empty `dbUrl` skips DB assertions.
+- Keep secrets out of these files; use `DB_URL` / `APP_URL` / `API_URL` in CI.
+
+The demo shop exposes `/api/test/*` hooks only when `DEMO_TEST_HOOKS=1`. Your own system needs equivalent seeding endpoints, or seeding through `DbClient`.
+
+## Visual baselines
+
+Screenshots differ between operating systems and browser builds, so baselines are only made in the pinned image (`mcr.microsoft.com/playwright:v1.56.1-noble`):
+
+- run the **Nightly regression** workflow with `update_visual_baselines`, download the `visual-baselines` artifact and commit it, **or**
+- `docker build -t shop-tests . && docker run --rm -e VISUAL=1 -v "$PWD/tests:/work/tests" shop-tests npx playwright test --project=nonfunctional --grep @visual --update-snapshots`
+
+Keep the image tag in sync with `@playwright/test`.
+
+## Project layout
 
 ```
+config/environments/   local | qa | uat profiles
+demo-app/              system under test: express + node:sqlite + vanilla UI
+pages/                 shop/ and saucedemo/ page objects
 src/
-  agent/        agent loop, prompts, MCP tool adapter
-  agents/       step, triage and generator agents
-  cli/          generate / triage entry points
-  config/       typed env
-  fixtures/     test (healer) and agenticTest (ai) fixtures
-  healing/      self-healer, locator specs, healing store
-  llm/          provider-neutral types, Anthropic client, scripted mock
-  mcp/          Playwright MCP client, CDP browser launcher
-  reporters/    triage reporter
-pages/          Sauce Demo page objects
-tests/          framework | e2e | agentic | generated
-test-app/       offline app for framework tests
+  api/                 HttpClient, ShopApi, zod contracts
+  db/                  DbClient (sqlite, postgres), ShopDb queries
+  data/                faker factories
+  mocks/               route stubs, patches, failures, HAR
+  checks/              a11y, performance, security helpers
+  fixtures/            test, agenticTest (index.ts) and full-stack fixtures
+  agent/ agents/ llm/ mcp/ healing/   AI layer
+  reporters/           triage and LLM-usage reporters
+tests/
+  setup/               login-once session
+  fullstack/api|ui|nonfunctional
+  framework/           offline self-tests of the AI layer
+  e2e/ agentic/ generated/
 ```
 
-## Cost and reliability notes
+## Not included (add as needed)
 
-- Keep AI steps coarse ("log in and add two items"), and use plain Playwright for assertions that matter.
-- `agentic` has `retries: 0`, so a flaky model shows up as a failure instead of being hidden.
-- Review `healed-locators.json` and move the fixes into page objects. The cache is a safety net, not the source of truth.
+- **Load testing:** the perf project is a budget guard, not a load test. Use k6 or Artillery for load.
+- **Full DAST:** the security baseline doesn't replace an OWASP ZAP scan. Run ZAP against the demo app in CI.
+- **Contract testing between services** (Pact): the zod contracts only cover the consumer side.
+- **Test-management sync** (Xray/Zephyr): use the JUnit output at `test-results/junit.xml`.
+- **Postgres adapter:** written, but only exercised when a profile points at Postgres (`npm i pg`).

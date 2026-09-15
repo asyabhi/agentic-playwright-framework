@@ -1,5 +1,5 @@
 import { test, expect } from '../../src/fixtures';
-import { LoginPage, USERS } from '../../pages';
+import { LoginPage, USERS } from '../../pages/saucedemo';
 import { llmAvailable } from '../../src/config/env';
 
 /**
@@ -12,12 +12,15 @@ test.describe('self-healing locators (live)', () => {
   test('heals renamed selectors on the login form', async ({ page, healer }, testInfo) => {
     await new LoginPage(page).open();
 
-    await (await healer.locator({ key: 'Demo.username', description: 'Username input on the login form', selector: '#user-name-old' }))
-      .fill(USERS.standard.username);
-    await (await healer.locator({ key: 'Demo.password', description: 'Password input on the login form', selector: '#pwd' }))
-      .fill(USERS.standard.password);
-    await (await healer.locator({ key: 'Demo.login', description: 'The Login submit button', selector: 'button.btn-login-legacy' }))
-      .click();
+    await (
+      await healer.resolve({ key: 'Demo.username', description: 'Username input on the login form', selector: '#user-name-old' })
+    ).fill(USERS.standard.username);
+    await (
+      await healer.resolve({ key: 'Demo.password', description: 'Password input on the login form', selector: '#pwd' })
+    ).fill(USERS.standard.password);
+    await (
+      await healer.resolve({ key: 'Demo.login', description: 'The Login submit button', selector: 'button.btn-login-legacy' })
+    ).click();
 
     await expect(page).toHaveURL(/inventory\.html/);
     const healed = testInfo.annotations.filter((a) => a.type === 'self-healed');

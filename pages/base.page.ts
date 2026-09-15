@@ -9,7 +9,7 @@ export abstract class BasePage {
 
   /** Resolve an element through the self-healer when one is available. */
   protected async el(target: HealTarget): Promise<Locator> {
-    if (this.healer) return this.healer.locator(target);
+    if (this.healer) return this.healer.resolve(target);
     return typeof target.selector === 'string' ? this.page.locator(target.selector) : target.selector(this.page);
   }
 }

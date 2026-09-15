@@ -1,0 +1,71 @@
+name: Nightly regression
+
+on:
+  schedule:
+    - cron: '0 2 * * *' # 04:00 SAST
+  workflow_dispatch:
+    inputs:
+      test_env:
+        description: 'Environment profile (local | qa | uat)'
+        default: local
+      update_visual_baselines:
+        description: 'Regenerate visual baselines and upload them as an artifact'
+        type: boolean
+        default: false
+
+env:
+  CI: 'true'
+  TEST_ENV: ${{ github.event.inputs.test_env || 'local' }}
+  # For qa/uat, set these in repository variables/secrets.
+  APP_URL: ${{ vars.APP_URL }}
+  API_URL: ${{ vars.API_URL }}
+  DB_URL: ${{ secrets.DB_URL }}
+
+jobs:
+  regression:
+    name: Cross-browser + visual (${{ github.event.inputs.test_env || 'local' }})
+    runs-on: ubuntu-latest
+    # Pinned image = stable fonts/rendering for visual baselines. Keep in sync with @playwright/test.
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+      options: --user 1001
+    env:
+      CROSS_BROWSER: '1'
+      VISUAL: '1'
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Full regression
+        run: >
+          npx playwright test
+          --project=setup --project=api --project='ui-*' --project=nonfunctional --project=perf --project=framework
+          ${{ github.event.inputs.update_visual_baselines == 'true' && '--update-snapshots' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: nightly-report
+          path: |
+            playwright-report/
+            test-results/junit.xml
+            agent-artifacts/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: ${{ github.event.inputs.update_visual_baselines == 'true' }}
+        with:
+          name: visual-baselines
+          path: tests/**/__screenshots__/
+      - name: Notify Slack on failure
+        if: ${{ failure() && env.SLACK_WEBHOOK_URL != '' }}
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          summary="$(head -c 2500 agent-artifacts/triage/triage-report.md 2>/dev/null || echo 'See the run for details.')"
+          node -e '
+            const text = `:rotating_light: Nightly regression failed (${process.env.TEST_ENV}): ${process.env.RUN_URL}\n\n${process.argv[1]}`;
+            fetch(process.env.SLACK_WEBHOOK_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) })
+              .then((r) => { if (!r.ok) process.exit(1); });
+          ' "$summary"

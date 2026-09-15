@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Demo Shop</title>
+    <style>
+      :root {
+        --fg: #1c1c1c;
+        --muted: #555;
+        --accent: #0b5cad;
+        --bg: #fafafa;
+        --err: #a40000;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        color: var(--fg);
+        background: var(--bg);
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.75rem 1rem;
+        background: #fff;
+        border-bottom: 1px solid #ddd;
+      }
+      header h1 {
+        font-size: 1.25rem;
+        margin: 0;
+      }
+      nav {
+        display: flex;
+        gap: 0.75rem;
+        align-items: center;
+      }
+      main {
+        max-width: 760px;
+        margin: 1.5rem auto;
+        padding: 0 1rem;
+      }
+      a {
+        color: var(--accent);
+      }
+      button {
+        font: inherit;
+        padding: 0.45rem 0.9rem;
+        border-radius: 6px;
+        border: 1px solid var(--accent);
+        background: var(--accent);
+        color: #fff;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: #fff;
+        color: var(--accent);
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      label {
+        display: block;
+        margin: 0.6rem 0 0.2rem;
+        font-weight: 600;
+      }
+      input,
+      select {
+        font: inherit;
+        padding: 0.4rem;
+        width: 100%;
+        max-width: 320px;
+        border: 1px solid #888;
+        border-radius: 4px;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        padding: 1rem;
+        margin-bottom: 0.75rem;
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .error {
+        color: var(--err);
+        font-weight: 600;
+        min-height: 1.5em;
+      }
+      .badge {
+        display: inline-block;
+        min-width: 1.5em;
+        padding: 0 0.4em;
+        border-radius: 999px;
+        background: var(--accent);
+        color: #fff;
+        text-align: center;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 0.35rem;
+        border-bottom: 1px solid #eee;
+      }
+      td.num,
+      th.num {
+        text-align: right;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1><a href="#/products">Demo Shop</a></h1>
+      <nav aria-label="Main">
+        <span id="whoami" data-test="whoami" class="muted"></span>
+        <a href="#/orders" data-test="orders-link" hidden>My orders</a>
+        <a href="#/cart" data-test="cart-link" hidden
+          >Cart <span class="badge" data-test="cart-badge" aria-label="items in cart">0</span></a
+        >
+        <button class="secondary" data-test="logout" hidden>Log out</button>
+      </nav>
+    </header>
+    <main id="view" tabindex="-1"></main>
+
+    <script>
+      const view = document.getElementById('view');
+      const esc = (s) =>
+        String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const zar = (cents) => 'R ' + (cents / 100).toFixed(2);
+      let me = null;
+
+      async function api(path, options = {}) {
+        const res = await fetch('/api' + path, {
+          ...options,
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json', ...(options.headers || {}) },
+          body: options.body ? JSON.stringify(options.body) : undefined,
+        });
+        if (res.status === 204) return null;
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401 && !path.startsWith('/auth')) {
+          me = null;
+          location.hash = '#/login';
+        }
+        if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status });
+        return data;
+      }
+
+      async function refreshChrome() {
+        const loggedIn = !!me;
+        document.getElementById('whoami').textContent = loggedIn ? 'Signed in as ' + me.username : '';
+        for (const sel of ['[data-test=orders-link]', '[data-test=cart-link]', '[data-test=logout]'])
+          document.querySelector(sel).hidden = !loggedIn;
+        if (loggedIn) {
+          const cart = await api('/cart');
+          document.querySelector('[data-test=cart-badge]').textContent = cart.itemCount;
+        }
+      }
+
+      const views = {
+        async login() {
+          view.innerHTML = `
+          <h2>Sign in</h2>
+          <form class="card" data-test="login-form" novalidate>
+            <label for="username">Username</label>
+            <input id="username" name="username" data-test="username" autocomplete="username" required />
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" data-test="password" autocomplete="current-password" required />
+            <p class="error" role="alert" data-test="login-error"></p>
+            <button type="submit" data-test="login-button">Sign in</button>
+          </form>`;
+          view.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const f = new FormData(e.target);
+            try {
+              const r = await api('/auth/login', {
+                method: 'POST',
+                body: { username: f.get('username'), password: f.get('password') },
+              });
+              me = r.user;
+              location.hash = '#/products';
+            } catch (err) {
+              view.querySelector('[data-test=login-error]').textContent = err.message;
+            }
+          });
+        },
+
+        async products() {
+          const sort = sessionStorage.getItem('sort') || 'name';
+          const products = await api('/products?sort=' + sort);
+          view.innerHTML = `
+          <div class="row"><h2>Products</h2>
+            <div><label for="sort">Sort by</label>
+              <select id="sort" data-test="sort">
+                <option value="name">Name</option>
+                <option value="price_asc">Price (low to high)</option>
+                <option value="price_desc">Price (high to low)</option>
+              </select></div>
+          </div>
+          <ul style="list-style:none;padding:0" data-test="product-list">
+            ${products
+              .map(
+                (p) => `
+              <li class="card row" data-test="product" data-sku="${esc(p.sku)}">
+                <div><strong data-test="product-name">${esc(p.name)}</strong><br />
+                  <span data-test="product-price">${zar(p.priceCents)}</span>
+                  ${p.inStock ? '' : '<span class="muted" data-test="out-of-stock"> - Out of stock</span>'}</div>
+                <button data-test="add-${esc(p.sku)}" data-id="${p.id}" ${p.inStock ? '' : 'disabled'}
+                  aria-label="Add ${esc(p.name)} to cart">Add to cart</button>
+              </li>`,
+              )
+              .join('')}
+          </ul>`;
+          const select = view.querySelector('#sort');
+          select.value = sort;
+          select.addEventListener('change', () => {
+            sessionStorage.setItem('sort', select.value);
+            render();
+          });
+          view.querySelectorAll('button[data-id]').forEach((b) =>
+            b.addEventListener('click', async () => {
+              try {
+                await api('/cart/items', { method: 'POST', body: { productId: Number(b.dataset.id), quantity: 1 } });
+                await refreshChrome();
+              } catch (err) {
+                alertBox(err.message);
+              }
+            }),
+          );
+        },
+
+        async cart() {
+          const cart = await api('/cart');
+          view.innerHTML = `
+          <h2>Your cart</h2>
+          ${
+            cart.items.length === 0
+              ? '<p data-test="cart-empty">Your cart is empty.</p>'
+              : `
+          <table class="card" data-test="cart-table">
+            <thead><tr><th>Product</th><th class="num">Qty</th><th class="num">Line total</th><th><span class="muted">Actions</span></th></tr></thead>
+            <tbody>${cart.items
+              .map(
+                (i) => `
+              <tr data-test="cart-row">
+                <td data-test="cart-item-name">${esc(i.product.name)}</td>
+                <td class="num" data-test="cart-item-qty">${i.quantity}</td>
+                <td class="num">${zar(i.lineTotalCents)}</td>
+                <td><button class="secondary" data-remove="${i.product.id}" aria-label="Remove ${esc(i.product.name)}">Remove</button></td>
+              </tr>`,
+              )
+              .join('')}</tbody>
+          </table>
+          ${totals(cart)}
+          <button data-test="checkout">Checkout</button>`
+          }`;
+          view.querySelectorAll('[data-remove]').forEach((b) =>
+            b.addEventListener('click', async () => {
+              await api('/cart/items/' + b.dataset.remove, { method: 'DELETE' });
+              render();
+            }),
+          );
+          view.querySelector('[data-test=checkout]')?.addEventListener('click', () => (location.hash = '#/checkout'));
+        },
+
+        async checkout() {
+          const cart = await api('/cart');
+          view.innerHTML = `
+          <h2>Checkout</h2>
+          ${totals(cart)}
+          <form class="card" data-test="checkout-form" novalidate>
+            <label for="firstName">First name</label><input id="firstName" data-test="first-name" autocomplete="given-name" />
+            <label for="lastName">Last name</label><input id="lastName" data-test="last-name" autocomplete="family-name" />
+            <label for="postalCode">Postal code</label><input id="postalCode" data-test="postal-code" inputmode="numeric" autocomplete="postal-code" />
+            <p class="error" role="alert" data-test="checkout-error"></p>
+            <button type="submit" data-test="place-order">Place order</button>
+          </form>`;
+          view.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+              const order = await api('/orders', {
+                method: 'POST',
+                body: {
+                  firstName: view.querySelector('#firstName').value,
+                  lastName: view.querySelector('#lastName').value,
+                  postalCode: view.querySelector('#postalCode').value,
+                },
+              });
+              location.hash = '#/orders/' + order.id;
+            } catch (err) {
+              view.querySelector('[data-test=checkout-error]').textContent = err.message;
+            }
+          });
+        },
+
+        async order(id) {
+          const o = await api('/orders/' + id);
+          view.innerHTML = `
+          <h2 data-test="order-confirmation">Thank you, ${esc(o.customer.firstName)}!</h2>
+          <p>Order <strong data-test="order-id">#${o.id}</strong> is <span data-test="order-status">${esc(o.status)}</span>.</p>
+          <ul>${o.items.map((i) => `<li>${i.quantity} x ${esc(i.name)} @ ${zar(i.unitPriceCents)}</li>`).join('')}</ul>
+          ${totals(o)}`;
+        },
+
+        async orders() {
+          const orders = await api('/orders');
+          view.innerHTML =
+            `<h2>My orders</h2>` +
+            (orders.length === 0
+              ? '<p data-test="no-orders">No orders yet.</p>'
+              : `<ul data-test="order-list">${orders.map((o) => `<li><a href="#/orders/${o.id}">Order #${o.id}</a> - ${zar(o.totalCents)}</li>`).join('')}</ul>`);
+        },
+      };
+
+      function totals(t) {
+        return `<dl class="card" data-test="totals">
+        <div class="row"><dt>Subtotal</dt><dd data-test="subtotal">${zar(t.subtotalCents)}</dd></div>
+        <div class="row"><dt>VAT (15%)</dt><dd data-test="vat">${zar(t.vatCents)}</dd></div>
+        <div class="row"><dt><strong>Total</strong></dt><dd data-test="total"><strong>${zar(t.totalCents)}</strong></dd></div>
+      </dl>`;
+      }
+
+      function alertBox(message) {
+        const p = document.createElement('p');
+        p.className = 'error';
+        p.setAttribute('role', 'alert');
+        p.dataset.test = 'toast';
+        p.textContent = message;
+        view.prepend(p);
+      }
+
+      async function render() {
+        const [, route = 'products', arg] = location.hash.split('/');
+        if (!me && route !== 'login') {
+          try {
+            me = await api('/me');
+          } catch {
+            location.hash = '#/login';
+            return;
+          }
+        }
+        try {
+          if (route === 'orders' && arg) await views.order(arg);
+          else await (views[route] || views.products)();
+          await refreshChrome();
+        } catch (err) {
+          if (err.status !== 401) view.innerHTML = `<p class="error" role="alert" data-test="page-error">${esc(err.message)}</p>`;
+        }
+        view.focus();
+      }
+
+      document.querySelector('[data-test=logout]').addEventListener('click', async () => {
+        await api('/auth/logout', { method: 'POST' });
+        me = null;
+        sessionStorage.clear();
+        location.hash = '#/login';
+      });
+      window.addEventListener('hashchange', render);
+      render();
+    </script>
+  </body>
+</html>

@@ -107,13 +107,28 @@ export function triageHeuristically(failures: FailureRecord[]): TriageReport {
     const selfHealingNote = f.annotations.some((a) => a.type.startsWith('self-heal'));
     if (f.outcome === 'flaky') return rule('FLAKY', 0.8, 'Passed on retry.', 'Look for missing web-first waits or shared state.');
     if (/net::ERR_|ECONNREFUSED|ENOTFOUND|getaddrinfo|Executable doesn't exist|browserType\.launch|ANTHROPIC_API_KEY/i.test(e))
-      return rule('ENVIRONMENT', 0.8, 'Network, browser or configuration problem.', 'Check the target URL, proxy, browser install and secrets.');
+      return rule(
+        'ENVIRONMENT',
+        0.8,
+        'Network, browser or configuration problem.',
+        'Check the target URL, proxy, browser install and secrets.',
+      );
     if (selfHealingNote || /strict mode violation|resolved to 0 elements|waiting for (locator|getBy)/i.test(e))
-      return rule('LOCATOR_DRIFT', 0.6, 'A locator no longer matches the page.', 'Update the page object; see the healing report for a suggestion.');
+      return rule(
+        'LOCATOR_DRIFT',
+        0.6,
+        'A locator no longer matches the page.',
+        'Update the page object; see the healing report for a suggestion.',
+      );
     if (/locked out|invalid credentials|username and password do not match/i.test(e))
       return rule('TEST_DATA', 0.6, 'Credentials or account state look wrong.', 'Verify test accounts and secrets.');
     if (/expect\(.*\)\.(toHave|toBe|toEqual|toContain)|AI assertion/i.test(e))
-      return rule('PRODUCT_BUG', 0.4, 'An assertion on application output failed.', 'Reproduce manually and confirm expected vs actual.');
+      return rule(
+        'PRODUCT_BUG',
+        0.4,
+        'An assertion on application output failed.',
+        'Reproduce manually and confirm expected vs actual.',
+      );
     if (/Timeout \d+ms exceeded/i.test(e)) return rule('FLAKY', 0.4, 'Timed out.', 'Check page performance and waits.');
     return rule('UNKNOWN', 0.2, 'No rule matched.', 'Inspect the trace.');
   });

@@ -93,7 +93,15 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentResult> {
       }
       const out = await execute(byName, use);
       log.debug(`step ${step} ${use.name} ${out.isError ? 'ERROR' : 'ok'}`);
-      trace.push({ step, thought, tool: use.name, input: use.input, isError: !!out.isError, output: truncate(out.text, 2000), code: out.code });
+      trace.push({
+        step,
+        thought,
+        tool: use.name,
+        input: use.input,
+        isError: !!out.isError,
+        output: truncate(out.text, 2000),
+        code: out.code,
+      });
       if (out.code && !out.isError) code.push(out.code);
       results.push({ type: 'tool_result', toolUseId: use.id, content: truncate(out.text, maxOut), isError: out.isError });
     }

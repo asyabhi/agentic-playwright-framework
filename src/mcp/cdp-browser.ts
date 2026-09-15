@@ -1,7 +1,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { chromium, type BrowserContext, type BrowserContextOptions, type BrowserType, type LaunchOptions } from '@playwright/test';
+import {
+  chromium,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type BrowserType,
+  type LaunchOptions,
+} from '@playwright/test';
 
 export interface CdpBrowser {
   context: BrowserContext;

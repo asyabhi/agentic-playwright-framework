@@ -1,6 +1,7 @@
 import { test as base, expect } from '@playwright/test';
 import { env, llmAvailable } from '../config/env';
 import { createLlm, type LlmClient } from '../llm';
+import { trackUsage } from '../llm/usage';
 import { PlaywrightMcp } from '../mcp/playwright-mcp';
 import { launchCdpBrowser, type CdpBrowser } from '../mcp/cdp-browser';
 import { SelfHealer } from '../healing/self-healing';
@@ -33,10 +34,15 @@ type AgenticFixtures = {
  * Works with every browser project.
  */
 export const test = base.extend<Fixtures>({
-  llm: async ({}, use) => {
+  llm: async ({}, use, testInfo) => {
     // Lazy: only construct a client when something actually calls the LLM.
     let client: LlmClient | undefined;
-    await use({ name: 'lazy', complete: (req) => (client ??= createLlm()).complete(req) });
+    const tracked = trackUsage({ name: 'lazy', complete: (req) => (client ??= createLlm()).complete(req) });
+    await use(tracked.client);
+    if (tracked.usage.calls > 0) {
+      // Read by the usage reporter; also visible in the HTML report.
+      testInfo.annotations.push({ type: 'llm-usage', description: JSON.stringify(tracked.usage) });
+    }
   },
   healer: async ({ page, llm }, use, testInfo) => {
     await use(new SelfHealer(page, { llm: () => (llm.name !== 'lazy' || llmAvailable() ? llm : undefined), testInfo }));
@@ -76,27 +82,33 @@ export const agenticTest = test.extend<AgenticFixtures>({
       mcp: (mcp ??= await PlaywrightMcp.connect({ cdpEndpoint: cdpBrowser.endpoint, outputDir: testInfo.outputPath('mcp') })),
       maxSteps: env.maxSteps,
     });
-    const attach = (name: string, r: AgentResult) =>
-      testInfo.attach(name, { body: formatTrace(r), contentType: 'text/plain' });
+    const attach = (name: string, r: AgentResult) => testInfo.attach(name, { body: formatTrace(r), contentType: 'text/plain' });
 
     const driver: AiDriver = {
       setContext: (c) => void (background = c),
       step: (instruction) =>
-        base.step(`AI step: ${instruction}`, async () => {
-          const r = await runStep(await deps(), instruction, background);
-          await attach(`agent step - ${instruction}`, r);
-          if (r.status !== 'passed') throw new Error(`AI step failed (${r.status}): ${r.summary}`);
-          return r;
-        }, { box: true }),
+        base.step(
+          `AI step: ${instruction}`,
+          async () => {
+            const r = await runStep(await deps(), instruction, background);
+            await attach(`agent step - ${instruction}`, r);
+            if (r.status !== 'passed') throw new Error(`AI step failed (${r.status}): ${r.summary}`);
+            return r;
+          },
+          { box: true },
+        ),
       expect: (expectation) =>
-        base.step(`AI expect: ${expectation}`, async () => {
-          const r = await runAssertion(await deps(), expectation);
-          await attach(`agent assertion - ${expectation}`, r);
-          expect(r.status, `AI assertion "${expectation}": ${r.summary}`).toBe('passed');
-          return r;
-        }, { box: true }),
-      query: (question) =>
-        base.step(`AI query: ${question}`, async () => runQuery(await deps(), question), { box: true }),
+        base.step(
+          `AI expect: ${expectation}`,
+          async () => {
+            const r = await runAssertion(await deps(), expectation);
+            await attach(`agent assertion - ${expectation}`, r);
+            expect(r.status, `AI assertion "${expectation}": ${r.summary}`).toBe('passed');
+            return r;
+          },
+          { box: true },
+        ),
+      query: (question) => base.step(`AI query: ${question}`, async () => runQuery(await deps(), question), { box: true }),
     };
 
     await use(driver);

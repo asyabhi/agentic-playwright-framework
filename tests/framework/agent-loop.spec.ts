@@ -11,8 +11,9 @@ const echo: AgentTool = {
 
 test.describe('agent loop', () => {
   test('runs tools, records code, and stops on finish', async () => {
-    const llm = new ScriptedLlm((_req, turn) =>
-      [mock.tool('echo', { value: 'a' }, 'thinking'), mock.tool('finish', { status: 'passed', summary: 'done' })][turn],
+    const llm = new ScriptedLlm(
+      (_req, turn) =>
+        [mock.tool('echo', { value: 'a' }, 'thinking'), mock.tool('finish', { status: 'passed', summary: 'done' })][turn],
     );
     const r = await runAgent({ llm, system: 's', task: 't', tools: [echo], maxSteps: 5 });
     expect(r.status).toBe('passed');
@@ -25,8 +26,8 @@ test.describe('agent loop', () => {
   });
 
   test('reports unknown tools back to the model instead of crashing', async () => {
-    const llm = new ScriptedLlm((_req, turn) =>
-      [mock.tool('nope', {}), mock.tool('finish', { status: 'failed', summary: 'gave up' })][turn],
+    const llm = new ScriptedLlm(
+      (_req, turn) => [mock.tool('nope', {}), mock.tool('finish', { status: 'failed', summary: 'gave up' })][turn],
     );
     const r = await runAgent({ llm, system: 's', task: 't', tools: [echo], maxSteps: 5 });
     expect(r.status).toBe('failed');
@@ -42,9 +43,15 @@ test.describe('agent loop', () => {
   });
 
   test('tool exceptions become error results', async () => {
-    const boom: AgentTool = { ...echo, name: 'boom', handler: async () => { throw new Error('kaput'); } };
-    const llm = new ScriptedLlm((_req, turn) =>
-      [mock.tool('boom', {}), mock.tool('finish', { status: 'passed', summary: 'ok' })][turn],
+    const boom: AgentTool = {
+      ...echo,
+      name: 'boom',
+      handler: async () => {
+        throw new Error('kaput');
+      },
+    };
+    const llm = new ScriptedLlm(
+      (_req, turn) => [mock.tool('boom', {}), mock.tool('finish', { status: 'passed', summary: 'ok' })][turn],
     );
     const r = await runAgent({ llm, system: 's', task: 't', tools: [boom], maxSteps: 3 });
     expect(r.trace[0].output).toContain('kaput');

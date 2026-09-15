@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Agentic test automation on Playwright + TypeScript: natural-language steps via Playwright MCP, self-healing locators, AI failure triage and autonomous test generation.",
   "scripts": {
-    "test": "playwright test",
+    "test": "playwright test --project=setup --project=api --project=ui-chromium --project=nonfunctional --project=perf --project=framework",
     "test:framework": "playwright test --project=framework",
     "test:e2e": "playwright test --project=e2e",
     "test:agentic": "playwright test --project=agentic",
@@ -12,24 +12,59 @@
     "agent:triage": "tsx src/cli/triage.ts",
     "typecheck": "tsc -p tsconfig.json",
     "report": "playwright show-report",
+    "test:all": "playwright test",
+    "test:api": "playwright test --project=api",
+    "test:ui": "playwright test --project=ui-chromium",
+    "test:cross-browser": "CROSS_BROWSER=1 playwright test --project=ui-*",
+    "test:nonfunctional": "playwright test --project=nonfunctional --project=perf",
+    "test:visual": "VISUAL=1 playwright test --project=nonfunctional --grep @visual",
+    "test:smoke": "playwright test --grep @smoke",
+    "demo:start": "node --disable-warning=ExperimentalWarning --import tsx demo-app/src/server.ts",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "verify": "npm run typecheck && npm run lint && npm test",
+    "prepare": "husky || true",
     "serve:test-app": "tsx scripts/serve-test-app.ts"
   },
   "license": "MIT",
   "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
+    "@eslint/js": "^10.0.1",
+    "@faker-js/faker": "^10.6.0",
     "@playwright/test": "^1.56.1",
+    "@types/express": "^5.0.6",
     "@types/node": "^22.20.3",
     "dotenv": "^17.4.2",
+    "eslint": "^10.10.0",
+    "eslint-plugin-playwright": "^2.12.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.5.1",
+    "prettier": "^3.9.6",
     "tsx": "^4.23.13",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.70.0"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.126.0",
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "@playwright/mcp": "^0.0.81"
+    "@playwright/mcp": "^0.0.81",
+    "express": "^5.2.1",
+    "zod": "^4.6.5"
   },
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
+  },
+  "lint-staged": {
+    "*.{ts,mjs}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,html}": [
+      "prettier --write"
+    ]
   }
 }

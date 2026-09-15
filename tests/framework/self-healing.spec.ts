@@ -8,11 +8,20 @@ const target = { key: 'Login.submit', description: 'Login submit button', select
 
 test.describe('self-healing locator', () => {
   test.use({ testIdAttribute: 'data-testid' });
+
   test('uses the primary selector when it still works (no LLM call)', async ({ page }, testInfo) => {
-    const llm = new ScriptedLlm(() => { throw new Error('should not be called'); });
-    const healer = new SelfHealer(page, { llm: () => llm, testInfo, store: new HealingStore(testInfo.outputPath('h.json')), mode: 'heal', probeTimeoutMs: 500 });
+    const llm = new ScriptedLlm(() => {
+      throw new Error('should not be called');
+    });
+    const healer = new SelfHealer(page, {
+      llm: () => llm,
+      testInfo,
+      store: new HealingStore(testInfo.outputPath('h.json')),
+      mode: 'heal',
+      probeTimeoutMs: 500,
+    });
     await page.goto('/');
-    await expect(await healer.locator(target)).toHaveText('Log in');
+    await expect(await healer.resolve(target)).toHaveText('Log in');
     expect(llm.requests).toHaveLength(0);
   });
 
@@ -31,7 +40,7 @@ test.describe('self-healing locator', () => {
     const healer = new SelfHealer(page, { llm: () => llm, testInfo, store: new HealingStore(storeFile), probeTimeoutMs: 500 });
     await page.goto('/?v=2');
 
-    const loc = await healer.locator(target);
+    const loc = await healer.resolve(target);
     await expect(loc).toHaveText('Sign in');
 
     // The LLM saw the page, and was forced to answer via the tool.
@@ -45,16 +54,29 @@ test.describe('self-healing locator', () => {
     expect(saved['Login.submit']).toMatchObject({ original: '#login-btn', hits: 1 });
 
     // A second resolution reuses the cache without calling the LLM again.
-    const again = await new SelfHealer(page, { llm: () => llm, testInfo, store: new HealingStore(storeFile), probeTimeoutMs: 300 }).locator(target);
+    const again = await new SelfHealer(page, {
+      llm: () => llm,
+      testInfo,
+      store: new HealingStore(storeFile),
+      probeTimeoutMs: 300,
+    }).resolve(target);
     await expect(again).toHaveText('Sign in');
     expect(llm.requests).toHaveLength(1);
   });
 
   test('report mode never calls the LLM and flags the broken selector', async ({ page }, testInfo) => {
-    const llm = new ScriptedLlm(() => { throw new Error('should not be called'); });
-    const healer = new SelfHealer(page, { llm: () => llm, testInfo, store: new HealingStore(testInfo.outputPath('h.json')), mode: 'report', probeTimeoutMs: 300 });
+    const llm = new ScriptedLlm(() => {
+      throw new Error('should not be called');
+    });
+    const healer = new SelfHealer(page, {
+      llm: () => llm,
+      testInfo,
+      store: new HealingStore(testInfo.outputPath('h.json')),
+      mode: 'report',
+      probeTimeoutMs: 300,
+    });
     await page.goto('/?v=2');
-    const loc = await healer.locator(target);
+    const loc = await healer.resolve(target);
     await expect(loc).toHaveCount(0);
     expect(testInfo.annotations.find((a) => a.type === 'self-healing')?.description).toContain('report-only');
   });

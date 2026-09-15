@@ -78,7 +78,7 @@ export class SelfHealer {
     this.testInfo = opts.testInfo;
   }
 
-  async locator(target: HealTarget): Promise<Locator> {
+  async resolve(target: HealTarget): Promise<Locator> {
     const primary = typeof target.selector === 'string' ? this.page.locator(target.selector) : target.selector(this.page);
     if (this.mode === 'off' || (await this.isUnique(primary, this.probeTimeout))) return primary;
 
@@ -96,7 +96,10 @@ export class SelfHealer {
 
     const llm = this.mode === 'heal' ? this.opts.llm() : undefined;
     if (!llm) {
-      this.annotate('self-healing', `${target.key}: selector broken (${original}); healing ${this.mode === 'report' ? 'in report-only mode' : 'unavailable: no LLM configured'}`);
+      this.annotate(
+        'self-healing',
+        `${target.key}: selector broken (${original}); healing ${this.mode === 'report' ? 'in report-only mode' : 'unavailable: no LLM configured'}`,
+      );
       return primary; // let the test fail normally, with the annotation for triage
     }
 
@@ -122,8 +125,15 @@ export class SelfHealer {
     }
   }
 
-  private async propose(llm: LlmClient, target: HealTarget, original: string): Promise<{ candidates: LocatorSpec[]; reason: string }> {
-    const aria = await this.page.locator('body').ariaSnapshot({ timeout: 5000 }).catch(() => '(unavailable)');
+  private async propose(
+    llm: LlmClient,
+    target: HealTarget,
+    original: string,
+  ): Promise<{ candidates: LocatorSpec[]; reason: string }> {
+    const aria = await this.page
+      .locator('body')
+      .ariaSnapshot({ timeout: 5000 })
+      .catch(() => '(unavailable)');
     const attrs = await this.page
       .evaluate(() =>
         Array.from(document.querySelectorAll('[id],[name],[data-test],[data-testid],[aria-label],[placeholder]'))

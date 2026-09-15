@@ -1,0 +1,129 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: 'true'
+  FORCE_COLOR: '1'
+
+jobs:
+  quality:
+    name: Typecheck, lint, format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+
+  framework:
+    name: Framework self-tests
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --project=framework
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with: { name: framework-report, path: playwright-report/, retention-days: 7 }
+
+  fullstack:
+    name: Full stack (shard ${{ matrix.shard }}/2)
+    needs: quality
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: API, UI, non-functional and performance
+        run: >
+          npx playwright test --shard=${{ matrix.shard }}/2
+          --project=setup --project=api --project=ui-chromium --project=nonfunctional --project=perf
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-fullstack-${{ matrix.shard }}
+          path: blob-report/
+          retention-days: 3
+
+  report:
+    name: Merge reports and triage
+    needs: [fullstack]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { pattern: blob-fullstack-*, path: all-blobs, merge-multiple: true }
+      # Re-running the reporters over the merged blobs gives one HTML report, one JUnit file
+      # and a single AI triage across all shards.
+      - run: npx playwright merge-reports --config=merge.config.ts ./all-blobs
+      - name: Job summary
+        run: |
+          if [ -f agent-artifacts/triage/triage-report.md ]; then
+            cat agent-artifacts/triage/triage-report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "All full-stack tests passed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fullstack-report
+          path: |
+            playwright-report/
+            test-results/junit.xml
+            agent-artifacts/
+          retention-days: 14
+
+  public-and-agentic:
+    name: Sauce Demo + agentic
+    needs: framework
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      AGENT_MODEL: ${{ vars.AGENT_MODEL || 'claude-sonnet-4-5' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Agentic tests skip themselves when no API key is configured.
+      - run: npx playwright test --project=e2e --project=agentic --project=generated
+      - name: Job summary
+        if: ${{ !cancelled() }}
+        run: |
+          [ -f agent-artifacts/triage/triage-report.md ] && cat agent-artifacts/triage/triage-report.md >> "$GITHUB_STEP_SUMMARY" || true
+          [ -f agent-artifacts/usage/summary.json ] && { echo '### LLM usage'; echo '```json'; cat agent-artifacts/usage/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: public-agentic-report
+          path: |
+            playwright-report/
+            agent-artifacts/
+          retention-days: 14

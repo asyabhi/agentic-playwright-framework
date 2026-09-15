@@ -1,0 +1,9 @@
+{
+  "name": "qa",
+  "appUrl": "https://qa.demo-shop.example.com",
+  "apiUrl": "https://qa.demo-shop.example.com/api",
+  "dbUrl": "postgres://qa_readonly@qa-db.example.com:5432/shop",
+  "testHooks": true,
+  "startLocalServers": false,
+  "budgets": { "apiP95Ms": 800, "pageLoadMs": 4000 }
+}

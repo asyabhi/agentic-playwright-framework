@@ -6,3 +6,5 @@ blob-report/
 agent-artifacts/
 .playwright-mcp/
 *.tmp
+.auth/
+demo-app/data/

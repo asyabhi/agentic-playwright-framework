@@ -1,0 +1,9 @@
+{
+  "name": "uat",
+  "appUrl": "https://uat.demo-shop.example.com",
+  "apiUrl": "https://uat.demo-shop.example.com/api",
+  "dbUrl": "",
+  "testHooks": false,
+  "startLocalServers": false,
+  "budgets": { "apiP95Ms": 800, "pageLoadMs": 4000 }
+}

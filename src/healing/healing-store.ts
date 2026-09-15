@@ -34,7 +34,34 @@ export class HealingStore {
   }
 
   upsert(rec: Omit<HealRecord, 'firstHealedAt' | 'lastUsedAt' | 'hits'>): HealRecord {
-    // Re-read right before writing to limit clobbering between parallel workers.
+    return this.withLock(() => this.write(rec));
+  }
+
+  /** Cross-process lock so parallel workers never lose each other's heals. */
+  private withLock<T>(fn: () => T): T {
+    const lock = `${this.file}.lock`;
+    fs.mkdirSync(path.dirname(lock), { recursive: true });
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+      try {
+        fs.closeSync(fs.openSync(lock, 'wx'));
+        break;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+        // Break locks left behind by a crashed worker.
+        const age = Date.now() - (fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+        if (age > 15_000 || Date.now() > deadline) fs.rmSync(lock, { force: true });
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+      }
+    }
+    try {
+      return fn();
+    } finally {
+      fs.rmSync(lock, { force: true });
+    }
+  }
+
+  private write(rec: Omit<HealRecord, 'firstHealedAt' | 'lastUsedAt' | 'hits'>): HealRecord {
     const all = this.load();
     const prev = all[rec.key];
     const now = new Date().toISOString();

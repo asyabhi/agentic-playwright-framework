@@ -11,7 +11,7 @@ function int(name: string, fallback: number): number {
 
 /** Central, typed view of every environment knob the framework reads. */
 export const env = {
-  baseUrl: process.env.BASE_URL ?? 'https://www.saucedemo.com',
+  baseUrl: process.env.BASE_URL ?? process.env.SAUCEDEMO_URL ?? 'https://www.saucedemo.com',
   llmProvider: (process.env.LLM_PROVIDER ?? 'anthropic') as LlmProvider,
   anthropicApiKey: process.env.ANTHROPIC_API_KEY ?? '',
   model: process.env.AGENT_MODEL ?? 'claude-sonnet-4-5',

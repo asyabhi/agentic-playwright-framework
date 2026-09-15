@@ -64,7 +64,9 @@ function defaultRunSpec(project: string) {
 
 export async function generateTest(opts: GenerateOptions): Promise<GenerateResult> {
   // Explore in a Chromium launched by this project's Playwright; MCP attaches over CDP.
-  const browser = opts.mcp ? undefined : await launchCdpBrowser({ headless: opts.headless ?? env.headless, executablePath: env.browserExecutablePath });
+  const browser = opts.mcp
+    ? undefined
+    : await launchCdpBrowser({ headless: opts.headless ?? env.headless, executablePath: env.browserExecutablePath });
   const mcp = opts.mcp ?? (await PlaywrightMcp.connect({ cdpEndpoint: browser!.endpoint }));
   let exploration: AgentResult;
   try {
@@ -83,7 +85,9 @@ export async function generateTest(opts: GenerateOptions): Promise<GenerateResul
     }
   }
   if (exploration.status !== 'passed') {
-    throw new Error(`Exploration did not reach the goal (${exploration.status}): ${exploration.summary}\n\n${formatTrace(exploration)}`);
+    throw new Error(
+      `Exploration did not reach the goal (${exploration.status}): ${exploration.summary}\n\n${formatTrace(exploration)}`,
+    );
   }
 
   const file = path.join(opts.outDir, `${opts.name}.spec.ts`);

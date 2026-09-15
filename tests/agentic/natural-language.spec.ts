@@ -1,5 +1,5 @@
 import { agenticTest as test, expect } from '../../src/fixtures';
-import { USERS } from '../../pages';
+import { USERS } from '../../pages/saucedemo';
 
 /**
  * Natural-language steps: an agent drives the SAME tab through Playwright MCP,
@@ -7,7 +7,9 @@ import { USERS } from '../../pages';
  */
 test.describe('Sauce Demo in plain English', () => {
   test.beforeEach(async ({ page, ai }) => {
-    ai.setContext(`Site: Swag Labs demo shop. Credentials: username "${USERS.standard.username}", password "${USERS.standard.password}".`);
+    ai.setContext(
+      `Site: Swag Labs demo shop. Credentials: username "${USERS.standard.username}", password "${USERS.standard.password}".`,
+    );
     await page.goto('/');
   });
 
@@ -23,7 +25,9 @@ test.describe('Sauce Demo in plain English', () => {
   });
 
   test('checkout total is shown with tax', async ({ page, ai }) => {
-    await ai.step('Log in, add the cheapest product to the cart, and go to the checkout overview entering any name and postal code 2196');
+    await ai.step(
+      'Log in, add the cheapest product to the cart, and go to the checkout overview entering any name and postal code 2196',
+    );
     await expect(page).toHaveURL(/checkout-step-two\.html/);
 
     const total = await ai.query('What is the order Total (including tax), as shown on the page?');

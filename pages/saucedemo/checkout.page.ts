@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { BasePage } from './base.page';
+import { BasePage } from '../base.page';
 
 export class CheckoutPage extends BasePage {
   async startFromCart() {

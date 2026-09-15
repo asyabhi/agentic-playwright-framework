@@ -50,7 +50,10 @@ const assertScript = (verdict: 'passed' | 'failed') =>
     // A read-only oracle must not be offered interaction tools.
     const names = req.tools?.map((t) => t.name) ?? [];
     if (names.includes('browser_click')) throw new Error('assert agent was given browser_click');
-    return mock.tool('finish', { status: verdict, summary: lastToolOutput(req).includes('Demo Store') ? 'title seen' : 'no title' });
+    return mock.tool('finish', {
+      status: verdict,
+      summary: lastToolOutput(req).includes('Demo Store') ? 'title seen' : 'no title',
+    });
   });
 
 test.describe('ai.expect', () => {
