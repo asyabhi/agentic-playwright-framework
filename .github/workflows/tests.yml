@@ -1,0 +1,62 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      generate_goal:
+        description: 'Optional: a journey for the test generator to automate'
+        required: false
+
+jobs:
+  framework:
+    name: Framework self-tests (offline)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck
+      - run: npm run test:framework
+
+  e2e:
+    name: E2E + agentic (Sauce Demo)
+    needs: framework
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      AGENT_MODEL: ${{ vars.AGENT_MODEL || 'claude-sonnet-4-5' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run e2e and agentic suites
+        run: npx playwright test --project=e2e --project=agentic --project=generated
+      - name: Generate a test (manual runs only)
+        if: ${{ github.event.inputs.generate_goal != '' && always() }}
+        env:
+          GOAL: ${{ github.event.inputs.generate_goal }}
+        run: npm run agent:generate -- --goal "$GOAL"
+      - name: Publish triage summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f agent-artifacts/triage/triage-report.md ]; then
+            cat agent-artifacts/triage/triage-report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "All tests passed - nothing to triage." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: reports
+          path: |
+            playwright-report/
+            agent-artifacts/
+            tests/generated/
+          retention-days: 14

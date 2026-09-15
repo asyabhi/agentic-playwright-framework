@@ -1,0 +1,35 @@
+{
+  "name": "agentic-playwright-framework",
+  "version": "0.1.0",
+  "description": "Agentic test automation on Playwright + TypeScript: natural-language steps via Playwright MCP, self-healing locators, AI failure triage and autonomous test generation.",
+  "scripts": {
+    "test": "playwright test",
+    "test:framework": "playwright test --project=framework",
+    "test:e2e": "playwright test --project=e2e",
+    "test:agentic": "playwright test --project=agentic",
+    "test:generated": "playwright test --project=generated",
+    "agent:generate": "tsx src/cli/generate.ts",
+    "agent:triage": "tsx src/cli/triage.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "report": "playwright show-report",
+    "serve:test-app": "tsx scripts/serve-test-app.ts"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^22.20.3",
+    "dotenv": "^17.4.2",
+    "tsx": "^4.23.13",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.126.0",
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@playwright/mcp": "^0.0.81"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
+}

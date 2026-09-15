@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Demo Store</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; }
+    .hidden { display: none; }
+    li { display: flex; justify-content: space-between; padding: .4rem 0; }
+  </style>
+</head>
+<body>
+  <!-- Local app for the framework's own offline tests. ?v=2 simulates a UI release that renames ids. -->
+  <h1>Demo Store</h1>
+  <section id="login">
+    <form onsubmit="return login(event)">
+      <label>Username <input id="user" name="user" /></label>
+      <label>Password <input id="pass" name="pass" type="password" /></label>
+      <button id="login-btn" type="submit">Log in</button>
+    </form>
+    <p id="error" role="alert"></p>
+  </section>
+  <section id="shop" class="hidden">
+    <h2>Products</h2>
+    <ul>
+      <li>Backpack <span>R 499.00</span> <button onclick="add('Backpack')">Add Backpack</button></li>
+      <li>Bike Light <span>R 199.00</span> <button onclick="add('Bike Light')">Add Bike Light</button></li>
+    </ul>
+    <p>Cart items: <strong id="cart-count" data-testid="cart-count">0</strong></p>
+  </section>
+  <script>
+    const params = new URLSearchParams(location.search);
+    if (params.get('v') === '2') {
+      const b = document.getElementById('login-btn');
+      b.id = 'signin-submit';
+      b.textContent = 'Sign in';
+    }
+    let count = 0;
+    function login(e) {
+      e.preventDefault();
+      const ok = document.getElementById('user').value === 'demo' && document.getElementById('pass').value === 'secret';
+      if (!ok) { document.getElementById('error').textContent = 'Invalid credentials'; return false; }
+      document.getElementById('login').classList.add('hidden');
+      document.getElementById('shop').classList.remove('hidden');
+      history.pushState({}, '', '/shop' + location.search);
+      return false;
+    }
+    function add() { document.getElementById('cart-count').textContent = String(++count); }
+  </script>
+</body>
+</html>
