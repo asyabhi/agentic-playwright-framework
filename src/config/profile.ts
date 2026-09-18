@@ -26,9 +26,9 @@ export function loadProfile(name = process.env.TEST_ENV ?? 'local'): Profile {
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
   return ProfileSchema.parse({
     ...raw,
-    appUrl: process.env.APP_URL ?? raw.appUrl,
-    apiUrl: process.env.API_URL ?? raw.apiUrl,
-    dbUrl: process.env.DB_URL ?? raw.dbUrl,
+    appUrl: process.env.APP_URL || raw.appUrl,
+    apiUrl: process.env.API_URL || raw.apiUrl,
+    dbUrl: process.env.DB_URL || raw.dbUrl,
   });
 }
 
