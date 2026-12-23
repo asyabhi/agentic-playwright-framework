@@ -64,6 +64,7 @@ export default defineConfig({
     ['list'],
     ['html', { open: 'never', outputFolder: 'playwright-report' }],
     ['junit', { outputFile: 'test-results/junit.xml' }],
+    ['allure-playwright', { resultsDir: 'allure-results' }],
     ...(CI ? ([['blob'], ['github']] as const) : []),
     ['./src/reporters/triage-reporter.ts'],
     ['./src/reporters/usage-reporter.ts'],

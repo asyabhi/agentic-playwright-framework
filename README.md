@@ -123,6 +123,24 @@ Safety defaults: agents get an allow-list of MCP tools (no code execution, no `b
 
 The demo shop exposes `/api/test/*` hooks only when `DEMO_TEST_HOOKS=1`. Your own system needs equivalent seeding endpoints, or seeding through `DbClient`.
 
+## Reports
+
+Every run writes a Playwright HTML report, a JUnit file and raw Allure results.
+
+```bash
+npm run report               # Playwright HTML report
+npm run report:allure        # build the Allure report from allure-results/
+npm run report:allure:open   # open it
+```
+
+Allure results add up over local runs, so delete `allure-results/` first when you want a report on one run. Both pipelines collect the results from every shard into one Allure report.
+
+`allure-playwright` stays on 3.11 because 3.12 and later need Playwright 1.62 or newer.
+
+## Azure DevOps
+
+`azure-pipelines.yml` runs the same checks as the GitHub Actions CI: quality gate, two shards, then one merged report. It runs on pull requests to `main`, every Monday, or by hand with a choice of suite (`all`, `smoke`) and environment (`local`, `qa`, `uat`). The AI tests run only in GitHub Actions.
+
 ## Visual baselines
 
 Screenshots differ between operating systems and browser builds, so baselines are only made in the pinned image (`mcr.microsoft.com/playwright:v1.56.1-noble`):

@@ -13,10 +13,11 @@ env:
   CI: 'true'
   FORCE_COLOR: '1'
 
+# Ubuntu is pinned because Playwright 1.56 can't install its browsers on 26.04, which is now ubuntu-latest.
 jobs:
   quality:
     name: Typecheck, lint, format
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,7 +30,7 @@ jobs:
   framework:
     name: Framework self-tests
     needs: quality
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,7 +45,7 @@ jobs:
   fullstack:
     name: Full stack (shard ${{ matrix.shard }}/2)
     needs: quality
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -65,12 +66,18 @@ jobs:
           name: blob-fullstack-${{ matrix.shard }}
           path: blob-report/
           retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: allure-fullstack-${{ matrix.shard }}
+          path: allure-results/
+          retention-days: 3
 
   report:
     name: Merge reports and triage
     needs: [fullstack]
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
@@ -83,6 +90,10 @@ jobs:
       # Re-running the reporters over the merged blobs gives one HTML report, one JUnit file
       # and a single AI triage across all shards.
       - run: npx playwright merge-reports --config=merge.config.ts ./all-blobs
+      # Allure result files have unique names, so the shards' files can share one folder.
+      - uses: actions/download-artifact@v4
+        with: { pattern: allure-fullstack-*, path: allure-results, merge-multiple: true }
+      - run: npm run report:allure
       - name: Job summary
         run: |
           if [ -f agent-artifacts/triage/triage-report.md ]; then
@@ -95,6 +106,7 @@ jobs:
           name: fullstack-report
           path: |
             playwright-report/
+            allure-report/
             test-results/junit.xml
             agent-artifacts/
           retention-days: 14
@@ -102,7 +114,7 @@ jobs:
   public-and-agentic:
     name: Sauce Demo + agentic
     needs: framework
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       AGENT_MODEL: ${{ vars.AGENT_MODEL || 'claude-sonnet-4-5' }}

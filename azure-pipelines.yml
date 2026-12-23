@@ -1,0 +1,133 @@
+# Azure DevOps version of .github/workflows/ci.yml, adapted from DemoPlaywrightFramework.
+# Runs offline against the demo shop by default. To test another environment, choose it when
+# you queue the run and set APP_URL and API_URL as pipeline variables. DB_URL holds a password, so make
+# it a secret variable and pass it to the test step with `env: { DB_URL: $(DB_URL) }`.
+trigger: none
+
+# For Azure Repos, pull request runs are set with a branch policy instead of this block.
+pr:
+  branches:
+    include: [main]
+  paths:
+    exclude: [README.md]
+  autoCancel: true
+
+parameters:
+  - name: suite
+    displayName: Which tests to run
+    type: string
+    default: all
+    values: [all, smoke]
+  - name: testEnv
+    displayName: Environment profile
+    type: string
+    default: local
+    values: [local, qa, uat]
+
+schedules:
+  - cron: '0 5 * * 1' # Monday 05:00 UTC, 07:00 SAST
+    displayName: Weekly full run
+    branches:
+      include: [main]
+    always: true
+
+pool:
+  vmImage: ubuntu-24.04 # Playwright 1.56 has no browsers for ubuntu 26.04
+
+variables:
+  CI: 'true'
+  FORCE_COLOR: '1'
+  TEST_ENV: ${{ parameters.testEnv }}
+  ${{ if eq(parameters.suite, 'smoke') }}:
+    GREP_ARGS: '--grep @smoke'
+  ${{ else }}:
+    GREP_ARGS: ''
+
+jobs:
+  - job: quality
+    displayName: Typecheck, lint, format
+    steps:
+      - task: NodeTool@0
+        displayName: Install Node.js
+        inputs: { versionSpec: '22.x' }
+      - script: npm ci
+        displayName: Install dependencies
+      - script: npm run typecheck
+        displayName: Typecheck
+      - script: npm run lint
+        displayName: Lint
+      - script: npm run format:check
+        displayName: Check formatting
+
+  - job: fullstack
+    displayName: Full stack
+    dependsOn: quality
+    timeoutInMinutes: 60
+    strategy:
+      matrix:
+        shard1: { SHARD: 1 }
+        shard2: { SHARD: 2 }
+    steps:
+      - task: NodeTool@0
+        displayName: Install Node.js
+        inputs: { versionSpec: '22.x' }
+      - script: npm ci
+        displayName: Install dependencies
+      - script: npx playwright install --with-deps chromium
+        displayName: Install Chromium
+      - script: >
+          npx playwright test --shard=$(SHARD)/2 $(GREP_ARGS)
+          --project=setup --project=api --project=ui-chromium --project=nonfunctional --project=perf
+        displayName: API, UI, non-functional and performance
+      - publish: blob-report
+        artifact: blob-fullstack-$(SHARD)-$(System.JobAttempt)
+        displayName: Keep shard report
+        condition: succeededOrFailed()
+      - publish: allure-results
+        artifact: allure-fullstack-$(SHARD)-$(System.JobAttempt)
+        displayName: Keep shard Allure results
+        condition: succeededOrFailed()
+
+  - job: report
+    displayName: Merge reports
+    dependsOn: fullstack
+    condition: succeededOrFailed()
+    steps:
+      - task: NodeTool@0
+        displayName: Install Node.js
+        inputs: { versionSpec: '22.x' }
+      - script: npm ci
+        displayName: Install dependencies
+      - task: DownloadPipelineArtifact@2
+        displayName: Collect shard reports
+        inputs:
+          patterns: |
+            blob-fullstack-*/**
+            allure-fullstack-*/**
+          path: $(Pipeline.Workspace)/shards
+      - script: |
+          mkdir -p all-blobs allure-results
+          find "$(Pipeline.Workspace)/shards" -path '*/blob-fullstack-*' -name '*.zip' -exec cp {} all-blobs/ \;
+          find "$(Pipeline.Workspace)/shards" -path '*/allure-fullstack-*' -type f -exec cp {} allure-results/ \;
+        displayName: Put the shards together
+      - script: npx playwright merge-reports --config=merge.config.ts ./all-blobs
+        displayName: Merge Playwright reports
+      - script: npm run report:allure
+        displayName: Build Allure report
+        condition: succeededOrFailed()
+      - task: PublishTestResults@2
+        displayName: Publish test results
+        condition: succeededOrFailed()
+        inputs:
+          testResultsFormat: JUnit
+          testResultsFiles: test-results/junit.xml
+          testRunTitle: Full stack (${{ parameters.testEnv }})
+          failTaskOnMissingResultsFile: true
+      - publish: playwright-report
+        artifact: playwright-report
+        displayName: Publish Playwright report
+        condition: succeededOrFailed()
+      - publish: allure-report
+        artifact: allure-report
+        displayName: Publish Allure report
+        condition: succeededOrFailed()
