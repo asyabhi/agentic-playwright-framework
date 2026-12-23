@@ -1,6 +1,8 @@
 node_modules
 test-results
 playwright-report
+allure-results
+allure-report
 agent-artifacts
 package-lock.json
 demo-app/data
