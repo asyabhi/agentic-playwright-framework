@@ -13,10 +13,11 @@ env:
   CI: 'true'
   FORCE_COLOR: '1'
 
+# Ubuntu is pinned because Playwright 1.56 can't install its browsers on 26.04, which is now ubuntu-latest.
 jobs:
   quality:
     name: Typecheck, lint, format
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,7 +30,7 @@ jobs:
   framework:
     name: Framework self-tests
     needs: quality
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,7 +45,7 @@ jobs:
   fullstack:
     name: Full stack (shard ${{ matrix.shard }}/2)
     needs: quality
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -76,7 +77,7 @@ jobs:
     name: Merge reports and triage
     needs: [fullstack]
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
@@ -113,7 +114,7 @@ jobs:
   public-and-agentic:
     name: Sauce Demo + agentic
     needs: framework
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       AGENT_MODEL: ${{ vars.AGENT_MODEL || 'claude-sonnet-4-5' }}
